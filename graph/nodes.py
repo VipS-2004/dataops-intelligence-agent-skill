@@ -28,39 +28,74 @@ def schema_analysis_node(state: DataOpsState):
 
     df = load_current_dataset(state)
 
-    results = validate_schema(
-        df,
-        state["expected_schema"]
-    )
+    results = validate_schema(df,state["expected_schema"])
 
     incidents = []
 
-    for column in results["missing_columns"]:
+    for column in results["missing_columns"]:  # Expected columns that are absent from the dataset
         incidents.append({
             "source": "schema",
             "issue": "missing_column",
             "column": column
         })
 
-    for column in results["unexpected_columns"]:
+    for column in results["unexpected_columns"]:  # Columns present in the dataset but not defined in the expected schema.
         incidents.append({
             "source": "schema",
             "issue": "unexpected_column",
             "column": column
         })
 
-    for mismatch in results["type_mismatches"]:
+    for mismatch in results["type_mismatches"]:  # Columns that exist but have an incompatible data type.  Suppose the dataset has income stored as a string, but the expected type is float.
         incidents.append({
             "source": "schema",
             "issue": "type_mismatch",
             **mismatch
         })
 
+
     return {
         "schema_results": results,
         "incidents": incidents
     }
 
+# The ** operator unpacks a dictionary into another dictionary
+
+# For example:
+
+# mismatch = {
+#     "column": "income",
+#     "expected": "float",
+#     "actual": "object"
+# }
+
+# incident = {
+#     "source": "schema",
+#     "issue": "type_mismatch",
+#     **mismatch
+# }
+
+# The resulting dictionary is
+
+# {
+#     "source": "schema",
+#     "issue": "type_mismatch",
+#     "column": "income",
+#     "expected": "float",
+#     "actual": "object"
+# }
+
+# Without **mismatch
+
+# {
+#     "source": "schema",
+#     "issue": "type_mismatch",
+#     "mismatch": {
+#         "column": "income",
+#         "expected": "float",
+#         "actual": "object"
+#     }
+# }
 
 # 2. Data quality analysis node
 def quality_analysis_node(state: DataOpsState):
@@ -93,7 +128,8 @@ def quality_analysis_node(state: DataOpsState):
             "count": results["duplicate_transaction_ids"]
         })
 
-    for issue, count in results["invalid_values"].items():
+
+    for issue, count in results["invalid_values"].items():    # For example  :- purchase_amount  -200	Invalid   	Negative purchase amount or  age  -5	Invalid	Negative age
         if count > 0:
             incidents.append({
                 "source": "data_quality",
@@ -216,8 +252,9 @@ def aggregate_findings_node(state: DataOpsState):
 
     return {
         "incident_summary": summary,
-        "has_incidents": len(incidents) > 0
-    }
+        "has_incidents": len(incidents) > 0   }                              # len(incidents) > 0          #   This boolean is important because our workflow uses it for conditional routing
+                                                                                    #   - True → Send the workflow to root-cause investigation.
+                                                                                    #   - False → Send it to the healthy dataset branch.
 
 
 def root_cause_node(state: DataOpsState):
@@ -260,9 +297,9 @@ def recovery_planning_node(state: DataOpsState):
 
 def human_approval_node(state: DataOpsState):
 
-    plan = state.get("recovery_plan", {})
+    plan = state.get("recovery_plan", {})  # Get the recovery plan
 
-    if not plan.get("actions"):
+    if not plan.get("actions"):  # Check whether actions exist
         return {
             "approval_result": {
                 "decision": "not_required",
@@ -293,9 +330,16 @@ def human_approval_node(state: DataOpsState):
         "approval_result": {
             "decision": decision,
             "approved": decision == "approve",
-            "reviewer_note": approval.get("note", "")
+            "reviewer_note": approval.get("note", "")       # Stores an optional note from the reviewer. If no note is provided, it stores an empty string.
         }
     }
+
+# But there are two important details:(recovery_execution_node)
+
+# 1. It doesn't blindly follow the LLM. The recovery plan must first be approved by the human, and execute_recovery() checks that approval.
+
+# 2. It doesn't modify the original dataset. Your implementation creates a deep copy using df.copy(deep=True) and applies the recovery actions to that copy.
+
 
 
 def recovery_execution_node(state: DataOpsState):
@@ -303,9 +347,10 @@ def recovery_execution_node(state: DataOpsState):
     print("\nExecuting approved recovery actions...")
 
     results = execute_recovery(
-        dataset_path=state["dataset_path"],
-        recovery_plan=state["recovery_plan"],
-        approval_result=state.get("approval_result", {})
+    dataset_path=state["dataset_path"],
+    recovery_plan=state["recovery_plan"],
+    approval_result=state.get("approval_result", {}),
+    incidents=state["incidents"]
     )
 
     return {

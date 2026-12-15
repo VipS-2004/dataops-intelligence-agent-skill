@@ -1,9 +1,12 @@
 
-from typing import Annotated, TypedDict
+from typing import Annotated, TypedDict  # a blueprint describing what keys and value types that container is expected to have.
 import operator
 
+#  Nrml dict = a container that stores data.
 
-class DataOpsState(TypedDict, total=False):
+# Defines the structure of the state that travels through your entire LangGraph workflow
+
+class DataOpsState(TypedDict, total=False):        #  total=False means all fields inside our TypedDict are optional.
 
     # Input information
     dataset_path: str

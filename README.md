@@ -179,6 +179,8 @@ The original dataset remains unchanged.
 
 ## Current Limitations
 
+- Anomaly detection identifies unusual rows but does not explain which specific columns or values made those rows unusual.
+
 - Small datasets make statistical drift and anomaly results exploratory.
 - Root-cause findings are hypotheses, not confirmed explanations.
 - Some data issues require manual investigation.

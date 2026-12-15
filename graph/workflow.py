@@ -39,10 +39,7 @@ def build_workflow():
     builder.add_node("recovery_planning", recovery_planning_node)
     builder.add_node("human_approval", human_approval_node)
     builder.add_node("recovery_execution", recovery_execution_node)
-    builder.add_node(
-        "post_recovery_validation",
-        post_recovery_validation_node
-    )
+    builder.add_node("post_recovery_validation",post_recovery_validation_node)
 
     # Entry point: start all four analysis branches
     builder.add_edge(START, "schema_analysis")
@@ -59,9 +56,17 @@ def build_workflow():
             "anomaly_analysis"
         ],
         "aggregate_findings"
-    )
+    )                                                            # We're telling LangGraph:
+                                                                 #"Once all four analysis nodes have completed, move to aggregate_findings."
+
 
     # Finish after aggregation
+
+    # The routing function can return:
+    # - "investigate" → Go to root_cause.
+    # - "healthy" → Go to healthy_report.
+
+
     builder.add_conditional_edges(
     "aggregate_findings",
     route_after_aggregation,
@@ -70,6 +75,8 @@ def build_workflow():
         "healthy": "healthy_report"
     }
     )
+
+
 
 
 
@@ -87,6 +94,6 @@ def build_workflow():
     builder.add_edge("recovery_execution", "post_recovery_validation")
     builder.add_edge("post_recovery_validation", END)
 
-    return builder.compile(
-    checkpointer=InMemorySaver()
+    return builder.compile(   # prepares that design so LangGraph can actually run it.
+    checkpointer=InMemorySaver()   # Provides an in-memory checkpointer that saves the graph's state, allowing it to resume after an interruption, such as human approval.
 )
