@@ -1,148 +1,207 @@
 
+import math
+import numbers
+
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import IsolationForest
 
-# Anomaly Detection is the process of identifying unusual data points that behave differently from the majority of the dataset.
 
-# Anomaly Detection finds records that look unusual compared with the rest of dataset.
+def detect_anomalies(
+    df,
+    contamination=0.1,
+    random_state=42,
+    min_numeric_ratio=0.8,
+    exclude_columns=None
+):
+    """
+    Detect anomalous records using Isolation Forest.
 
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Input dataset.
 
-def detect_anomalies(df,contamination=0.1,random_state=42):
+    contamination : float, default=0.1
+        Expected proportion of anomalies. Must be in (0, 0.5].
 
-    # df : - dataset on which we want to detect anomalies
-    # contamination = 0.1 :- Expected proportion of anomalies , set to 10% by default
+    random_state : int, default=42
+        Random seed for reproducibility.
+
+    min_numeric_ratio : float, default=0.8
+        Minimum proportion of valid numeric values required
+        for a column to be selected.
+
+    exclude_columns : list or tuple, optional
+        Columns to exclude from anomaly detection.
+
+    Returns
+    -------
+    dict
+        Structured anomaly detection results.
+    """
+
+    # --------------------------------------------------
+    # 1. Validate input
+    # --------------------------------------------------
+
+    if not isinstance(df, pd.DataFrame):
+        raise TypeError("Input must be a pandas DataFrame")
 
     if df.empty or len(df) < 8:
         raise ValueError("Dataset must contain at least 8 records")
 
-    if not 0 < contamination <= 0.5:
+    if df.columns.has_duplicates:
+        raise ValueError("Dataset contains duplicate column names")
+
+    if (
+        isinstance(contamination, bool)
+        or not isinstance(contamination, numbers.Real)
+        or not math.isfinite(contamination)
+        or not 0 < contamination <= 0.5
+    ):
         raise ValueError("Contamination must be between 0 and 0.5")
 
-    # Convert columns to numeric where possible
-    numeric_df = df.apply(lambda column: pd.to_numeric(column, errors="coerce"))
+    if (
+        isinstance(min_numeric_ratio, bool)
+        or not isinstance(min_numeric_ratio, numbers.Real)
+        or not math.isfinite(min_numeric_ratio)
+        or not 0 <= min_numeric_ratio <= 1
+    ):
+        raise ValueError("min_numeric_ratio must be between 0 and 1")
 
-    # Select columns with at least 80% numeric values
-    valid_columns = [
-        column
-        for column in numeric_df.columns
-        if numeric_df[column].notna().mean() >= 0.8]
+    if exclude_columns is None:
+        exclude_columns = []
+
+    elif not isinstance(exclude_columns, (list, tuple)):
+        raise TypeError("exclude_columns must be a list, tuple, or None")
+
+    if any(column not in df.columns for column in exclude_columns):
+        missing_columns = [
+            column for column in exclude_columns
+            if column not in df.columns
+        ]
+        raise ValueError(
+            f"Excluded columns not found in dataset: {missing_columns}"
+        )
+
+    # --------------------------------------------------
+    # 2. Convert columns to numeric where possible
+    # --------------------------------------------------
+
+    numeric_df = df.apply(
+        lambda column: pd.to_numeric(column, errors="coerce")
+    )
+
+    # Treat positive and negative infinity as invalid values.
+    numeric_df = numeric_df.replace(
+        [np.inf, -np.inf],
+        np.nan
+    )
+
+    # --------------------------------------------------
+    # 3. Select suitable numerical features
+    # --------------------------------------------------
+
+    valid_columns = []
+
+    for column in numeric_df.columns:
+
+        if column in exclude_columns:
+            continue
+
+        numeric_ratio = numeric_df[column].notna().mean()
+
+        if numeric_ratio >= min_numeric_ratio:
+            valid_columns.append(column)
 
     if not valid_columns:
         raise ValueError("No suitable numerical columns found")
 
     X = numeric_df[valid_columns].copy()
 
-    # Fill missing values using column medians
-    X = X.fillna(X.median())
+    # --------------------------------------------------
+    # 4. Remove constant columns
+    # --------------------------------------------------
 
-    # Remove constant columns     # A Constant column is a column where every row contains the same value
-
-    # | age |income|code|
-    # |----|-------|----|
-    # | 20 | 30000 | 91 |
-    # | 25 | 40000 | 91 |
-    # | 30 | 50000 | 91 |
-    # | 35 | 60000 | 91 |
-
-    # X.nunique() counts the number of unique values in each column
-    # > 1 checks whether a column has more than one unique value
-    # X.loc[:, ...] selects columns based on that condition.
-    # : means keep all rows
-
-
-    X = X.loc[:, X.nunique() > 1]
+    X = X.loc[:, X.nunique(dropna=True) > 1]
 
     if X.empty:
-        raise ValueError(
-            "No useful numerical features found"
-        )
+        raise ValueError("No useful numerical features found")
 
-    # Create and train Isolation Forest
+    # --------------------------------------------------
+    # 5. Track missing values and impute using medians
+    # --------------------------------------------------
+
+    imputation_summary = {}
+
+    for column in X.columns:
+
+        missing_count = int(X[column].isna().sum())
+
+        if missing_count > 0:
+            imputation_summary[column] = missing_count
+
+        median_value = X[column].median()
+
+        if pd.isna(median_value):
+            raise ValueError(
+                f"Unable to calculate median for column: {column}"
+            )
+
+        X[column] = X[column].fillna(median_value)
+
+    # --------------------------------------------------
+    # 6. Train Isolation Forest
+    # --------------------------------------------------
+
     model = IsolationForest(
-        contamination=contamination,
+        contamination=float(contamination),
         random_state=random_state
     )
 
     predictions = model.fit_predict(X)
 
-   # - fit() learns patterns from the numerical dataset X.
-   # - predict() identifies which records are normal and which are anomalous.
-   # fit_predict() combines both operations into one call
+    # Higher score = more anomalous
+    anomaly_scores = -model.decision_function(X)
 
-#    Prediction	Meaning
-#       1	       Normal observation
-#      -1	       Anomalous observation
+    # --------------------------------------------------
+    # 7. Extract anomalous records
+    # --------------------------------------------------
 
-
-#     Example:
-#             predictions = [1, 1, -1, 1, -1, 1]
-
-
-#     This means:
-#           - Records 1, 2, 4 and 6 are considered normal.
-#           - Records 3 and 5 are considered anomalies.
-
-    # Higher score means more anomalous
-    # This line calculates how unusual each record is according to the model
-    anomaly_scores = -model.decision_function(X)  # Returns a score for every record
-
-    # Important: Isolation Forest's original decision scores work in the opposite direction:
-
-    # - Higher decision score = more normal.
-   # - Lower decision score = more anomalous.
-
-    # That's why your code uses the negative sign:
-    # -model.decision_function(X)
-
-
-   # It reverses the direction so that:
-
-    # - Higher anomaly score = more anomalous.
-    # - Lower anomaly score = more normal.
-
-    # Example:
-
-      # Record	Original decision score  	Anomaly score after negation
-      # A	               0.15	                  -0.15
-      # B	               0.10	                  -0.10
-      # C	              -0.08                    0.08
-      # D	               0.12	                   -0.12
-
-
-     # Record C has the highest anomaly score, so it is the most unusual among these records.
-
-
-
-
-    # Extract suspicious records
-    anomaly_indices = np.where(predictions == -1)[0]  # [0] extracts the array of indices from NumPy's result
+    anomaly_positions = np.flatnonzero(predictions == -1)
 
     anomalies = []
 
-    for index in anomaly_indices:
+    for position in anomaly_positions:
+
+        original_row = df.iloc[position]
 
         anomalies.append({
-            "row_index": df.index[index],
-            "anomaly_score": float(
-                anomaly_scores[index]
-            ),
-            "values": X.iloc[index].to_dict()  # This stores  original/ the actual feature values of the anomalous record
+            "row_position": int(position),
+            "row_index": original_row.name,
+            "anomaly_score": float(anomaly_scores[position]),
+            "values": original_row.to_dict()
         })
 
-        # X.iloc[index] selects a row by its numerical position.
-        # .to_dict() converts that row into a dictionary
+    # --------------------------------------------------
+    # 8. Prepare structured output
+    # --------------------------------------------------
+
+    anomaly_count = len(anomalies)
 
     results = {
         "features_used": X.columns.tolist(),
-        "total_records": len(df),
-        "anomaly_count": len(anomalies),
-        "anomaly_rate": len(anomalies) / len(df),
+        "total_records": int(len(df)),
+        "anomaly_count": int(anomaly_count),
+        "anomaly_rate": float(anomaly_count / len(df)),
+        "contamination": float(contamination),
+        "imputation_summary": imputation_summary,
         "anomalies": anomalies,
         "warning": (
-            "Small dataset: results are exploratory"
-            if len(df) < 100 else None                   # the dataset contains fewer than 100 records, so the anomaly detection results should be treated as exploratory,
-                                                         # not highly reliable conclusions
+            "Small dataset: results are exploratory and should not "
+            "be treated as definitive conclusions."
+            if len(df) < 100 else None
         )
     }
 
