@@ -27,6 +27,7 @@ initial_state = {
         "transaction_date": "string"
     },
 
+    "business_rules": {},
     "incidents": []
 }
 

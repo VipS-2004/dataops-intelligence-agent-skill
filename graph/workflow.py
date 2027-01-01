@@ -3,7 +3,6 @@ from langgraph.graph import StateGraph, START, END
 
 from graph.state import DataOpsState
 from langgraph.checkpoint.memory import InMemorySaver
-from graph.routing import route_after_aggregation
 
 from graph.nodes import (
     schema_analysis_node,
@@ -19,10 +18,7 @@ from graph.nodes import (
     post_recovery_validation_node
 )
 
-from graph.routing import (
-    route_after_aggregation,
-    route_after_approval
-)
+from graph.routing import route_after_aggregation, route_after_approval
 
 def build_workflow():
 

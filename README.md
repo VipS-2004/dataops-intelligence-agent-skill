@@ -166,6 +166,11 @@ The application executes the analysis workflow, generates an investigation and r
 
 Enter `yes` to approve or `no` to reject the recovery plan.
 
+Optional business-rule configuration is supplied through the workflow's
+`business_rules` state field in `app.py`. Configure it only with constraints
+provided by the data owner; the workflow reuses these rules during both initial
+analysis and post-recovery validation.
+
 ## Recovery Output
 
 Approved recovery operations generate:

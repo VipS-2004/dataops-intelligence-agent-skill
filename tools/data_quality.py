@@ -204,6 +204,7 @@ def _add_violation(violations, df, column, rule_name, mask, rule):
             "rule": rule_name,
             "count": count,
             "row_indexes": [_json_index(df.index[position]) for position in positions],
+            "row_positions": positions,
             "values": _sample_values(df[column].iloc[positions]),
             "message": rule.get("message") or f"{column} violated {rule_name} constraint",
         })
@@ -298,13 +299,18 @@ def analyze_data_quality(df, rules=None, numeric_columns=None):
             numeric_columns.append(column)
     non_numeric = non_numeric_values(df, numeric_columns)
     duplicate_records = duplicate_record_count(df)
+    duplicate_transaction_ids = (
+        int(df["transaction_id"].duplicated().sum())
+        if "transaction_id" in df.columns
+        else 0
+    )
     empty_columns = empty_column_names(df)
     constant_columns = constant_column_names(df)
 
     results = {
         "missing_values": missing,
         "duplicate_records": duplicate_records,
-        "duplicate_transaction_ids": 0,
+        "duplicate_transaction_ids": duplicate_transaction_ids,
         "empty_columns": empty_columns,
         "constant_columns": constant_columns,
         "column_statistics": column_quality_statistics(df),

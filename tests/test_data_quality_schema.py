@@ -73,6 +73,17 @@ def test_duplicate_records_and_unique_rule():
     assert violation["count"] == 2
 
 
+def test_duplicate_transaction_ids_are_counted():
+    df = pd.DataFrame({
+        "transaction_id": ["A", "B", "A", "C", "B"],
+        "amount": [10, 20, 30, 40, 50],
+    })
+
+    result = analyze_data_quality(df)
+
+    assert result["duplicate_transaction_ids"] == 2
+
+
 def test_numeric_range_and_non_negative_rules():
     df = pd.DataFrame({"age": [-1, 20, 121], "amount": [-5, 0, 10]})
     result = analyze_data_quality(df, rules={

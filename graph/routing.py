@@ -5,19 +5,25 @@ from graph.state import DataOpsState
 
 
 def route_after_aggregation(state: DataOpsState) -> Literal["investigate", "healthy"]:
+    if "has_incidents" not in state:
+        raise KeyError("Workflow state is missing required field 'has_incidents'.")
 
-    # state["has_incidents"] will through Raises KeyError (missing value)
+    has_incidents = state["has_incidents"]
+    if not isinstance(has_incidents, bool):
+        raise TypeError("'has_incidents' must be a boolean.")
 
-    if state.get("has_incidents", False):        # False is a fallback value. If has_incidents is missing, the router assumes there are no incidents
-        return "investigate"                     # and sends the workflow to the healthy branch
+    if has_incidents:
+        return "investigate"
 
     return "healthy"
 
-def route_after_approval(state: DataOpsState):
 
-    approval = state.get("approval_result", {})   # {} represents an empty dictionary. It's the fallback value
+def route_after_approval(state: DataOpsState) -> Literal["execute", "stop"]:
+    approval = state.get("approval_result")
+    if not isinstance(approval, dict):
+        return "stop"
 
-    if (approval.get("decision") == "approve" and approval.get("approved") is True):
+    if approval.get("decision") == "approve" and approval.get("approved") is True:
         return "execute"
 
     return "stop"
